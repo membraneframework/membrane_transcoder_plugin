@@ -317,7 +317,7 @@ defmodule Membrane.Transcoder.Video do
             })
             |> child({:h265_decoder, suffix}, Membrane.H265.FFmpeg.Decoder))
 
-        {pipeline_segment, @x264_x265_pixel_formats}
+        {pipeline_segment, [:I420_10LE | @x264_x265_pixel_formats]}
     end
   end
 
