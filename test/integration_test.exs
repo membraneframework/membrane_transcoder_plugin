@@ -161,6 +161,43 @@ defmodule Membrane.Transcoder.IntegrationTest do
     end
   end)
 
+  for output_format <- [OutputFormat.H264, OutputFormat.VP8, OutputFormat.VP9] do
+    @tag :tmp_dir
+    test "if transcoder supports 10-bit H265 input and #{inspect(output_format)} output",
+         %{tmp_dir: tmp_dir} do
+      output =
+        transcode_to_bytes(
+          "./test/fixtures/video_main10.h265",
+          &Preprocessors.parse_h265/1,
+          struct!(unquote(output_format)),
+          tmp_dir
+        )
+
+      assert byte_size(output) > 0
+    end
+  end
+
+  test "if 10-bit H265 is converted to a requested 8-bit raw format" do
+    pid = Testing.Pipeline.start_link_supervised!()
+
+    spec =
+      child(%Membrane.File.Source{location: "./test/fixtures/video_main10.h265"})
+      |> Preprocessors.parse_h265()
+      |> child(:transcoder, Membrane.Transcoder)
+      |> via_out(Membrane.Pad.ref(:output, 0),
+        options: [output_stream_format: %OutputFormat.RawVideo{pixel_format: :I420}]
+      )
+      |> child(:sink, Testing.Sink)
+
+    Testing.Pipeline.execute_actions(pid, spec: spec)
+
+    assert_sink_stream_format(pid, :sink, %RawVideo{pixel_format: :I420, width: 640, height: 480})
+    assert_sink_buffer(pid, :sink, %Membrane.Buffer{payload: frame})
+    assert byte_size(frame) == div(640 * 480 * 3, 2)
+
+    Testing.Pipeline.terminate(pid)
+  end
+
   Enum.map(@vk_video_cases, fn test_case ->
     @tag :vulkan
     @tag :tmp_dir
